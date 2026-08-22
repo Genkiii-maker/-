@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>乱数実験カウンター</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f5f5f5;
+    color: #222;
+  }
+  .wrap {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 24px 16px 40px;
+  }
+  h1 {
+    text-align: center;
+    margin: 0 0 8px;
+    font-size: 28px;
+  }
+  .sub {
+    text-align: center;
+    color: #666;
+    margin: 0 0 22px;
+  }
+  .panel {
+    background: white;
+    border-radius: 18px;
+    padding: 20px;
+    box-shadow: 0 3px 14px rgba(0,0,0,.08);
+    margin-bottom: 18px;
+  }
+  .buttons {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+  }
+  .num {
+    border: 0;
+    border-radius: 14px;
+    background: #e9eef5;
+    font-size: 25px;
+    font-weight: 700;
+    padding: 20px 8px;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform .08s, background .08s;
+  }
+  .num:active {
+    transform: scale(.94);
+    background: #d7e0ec;
+  }
+  .total {
+    text-align: center;
+    font-size: 21px;
+    font-weight: 700;
+    margin-bottom: 16px;
+  }
+  .actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .action {
+    border: 0;
+    border-radius: 12px;
+    padding: 11px 18px;
+    font-size: 16px;
+    cursor: pointer;
+    background: #222;
+    color: white;
+  }
+  .action.secondary {
+    background: #ddd;
+    color: #222;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    padding: 10px 7px;
+    border-bottom: 1px solid #eee;
+    text-align: center;
+  }
+  th {
+    font-size: 13px;
+    color: #666;
+  }
+  td {
+    font-size: 17px;
+  }
+  .barcell { width: 35%; }
+  .bar {
+    height: 10px;
+    background: #e5e5e5;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .fill {
+    height: 100%;
+    width: 0%;
+    background: #222;
+    border-radius: inherit;
+    transition: width .15s;
+  }
+  .note {
+    font-size: 13px;
+    color: #777;
+    line-height: 1.6;
+    margin-top: 14px;
+  }
+  @media (max-width: 480px) {
+    .wrap { padding: 18px 10px 30px; }
+    h1 { font-size: 24px; }
+    .buttons { gap: 7px; }
+    .num { padding: 17px 4px; font-size: 22px; }
+    th, td { padding: 8px 3px; }
+    .barcell { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>乱数実験カウンター</h1>
+  <p class="sub">出た数字をタップして記録しよう</p>
+
+  <div class="panel">
+    <div class="total">試行回数：<span id="total">0</span> 回</div>
+    <div class="buttons" id="buttons"></div>
+    <div class="actions" style="margin-top:18px;">
+      <button class="action secondary" id="undo">1回戻す</button>
+      <button class="action" id="reset">リセット</button>
+    </div>
+    <p class="note">
+      ※ 数字を押すたびに1回分として記録されます。「1回戻す」は直前の記録を取り消します。
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2 style="margin:0 0 14px; font-size:20px;">出現した順番</h2>
+    <div id="sequence" style="font-size:18px; line-height:1.8; word-break:break-all; color:#333;">
+      まだ記録がありません
+    </div>
+    <div class="actions" style="margin-top:14px;">
+      <button class="action secondary" id="copySequence">記録をコピー</button>
+    </div>
+    <p class="note">
+      押した順番がそのまま残ります。これを使えば「この数字の次に何が来やすいか」を分析できます。
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2 style="margin:0 0 14px; font-size:20px;">「次に出る数字」の確率</h2>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+        <tr>
+          <th>数字</th>
+          <th>回数</th>
+          <th>確率</th>
+          <th class="barcell">割合</th>
+        </tr>
+        <tr id="nextHeader"></tr>
+      </thead>
+      <tbody id="transitionResults"></tbody>
+    </table>
+    </div>
+    <p class="note">
+      例：「1」の行を見ると、1の次に2〜10が何%の割合で出たかが分かります。
+      まだ一度も「1の次」が発生していない場合は「—」になります。
+    </p>
+  </div>
+
+  <div class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th>数字</th>
+          <th>回数</th>
+          <th>確率</th>
+          <th class="barcell">割合</th>
+        </tr>
+      </thead>
+      <tbody id="results"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const counts = Array(10).fill(0);
+const history = [];
+
+const buttons = document.getElementById("buttons");
+const results = document.getElementById("results");
+const totalEl = document.getElementById("total");
+const sequenceEl = document.getElementById("sequence");
+const transitionResults = document.getElementById("transitionResults");
+const nextHeader = document.getElementById("nextHeader");
+
+for (let i = 1; i <= 10; i++) {
+  const b = document.createElement("button");
+  b.className = "num";
+  b.textContent = i;
+  b.addEventListener("click", () => {
+    counts[i - 1]++;
+    history.push(i - 1);
+    update();
+  });
+  buttons.appendChild(b);
+}
+
+function update() {
+  const total = history.length;
+  totalEl.textContent = total;
+
+  if (total === 0) {
+    sequenceEl.textContent = "まだ記録がありません";
+  } else {
+    sequenceEl.textContent = history.map(x => x + 1).join(" → ");
+  }
+
+  results.innerHTML = "";
+  for (let i = 0; i < 10; i++) {
+    const count = counts[i];
+    const percent = total === 0 ? 0 : count / total * 100;
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${i + 1}</strong></td>
+      <td>${count}</td>
+      <td>${percent.toFixed(2)}%</td>
+      <td class="barcell">
+        <div class="bar"><div class="fill" style="width:${percent}%"></div></div>
+      </td>
+    `;
+    results.appendChild(tr);
+  }
+
+  // 遷移（「ある数字の直後に何が出たか」）を集計
+  const transitions = Array.from({length: 10}, () => Array(10).fill(0));
+  for (let j = 0; j < history.length - 1; j++) {
+    transitions[history[j]][history[j + 1]]++;
+  }
+
+  nextHeader.innerHTML = "<th>直前の数字</th>" +
+    Array.from({length: 10}, (_, i) => `<th>${i + 1}</th>`).join("");
+
+  transitionResults.innerHTML = "";
+  for (let from = 0; from < 10; from++) {
+    const totalAfter = transitions[from].reduce((a, b) => a + b, 0);
+    const tr = document.createElement("tr");
+    let cells = `<td><strong>${from + 1}</strong></td>`;
+    for (let to = 0; to < 10; to++) {
+      const c = transitions[from][to];
+      const p = totalAfter === 0 ? null : c / totalAfter * 100;
+      cells += `<td>${p === null ? "—" : p.toFixed(1) + "%"}</td>`;
+    }
+    tr.innerHTML = cells;
+    transitionResults.appendChild(tr);
+  }
+}
+
+document.getElementById("copySequence").addEventListener("click", async () => {
+  if (history.length === 0) return;
+  const text = history.map(x => x + 1).join(",");
+  try {
+    await navigator.clipboard.writeText(text);
+    alert("記録をコピーしました！");
+  } catch {
+    alert("コピーできませんでした。画面の記録を選択してコピーしてください。");
+  }
+});
+
+document.getElementById("undo").addEventListener("click", () => {
+  if (history.length === 0) return;
+  const last = history.pop();
+  counts[last]--;
+  update();
+});
+
+document.getElementById("reset").addEventListener("click", () => {
+  if (history.length > 0 && !confirm("記録を全部リセットしますか？")) return;
+  counts.fill(0);
+  history.length = 0;
+  update();
+});
+
+update();
+</script>
+</body>
+</html>
